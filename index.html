@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Diabolo Foot-Loop Real-Time Counter</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="stage-panel">
+        <div class="topbar">
+          <div>
+            <h1>Diabolo Foot-Loop Counter</h1>
+            <p>Load a replay and count frame by frame while it plays, as if judging live.</p>
+          </div>
+          <div class="source-actions">
+            <label class="file-button">
+              <input id="videoInput" type="file" accept="video/*" />
+              Load Replay
+            </label>
+            <label class="file-button">
+              <input id="labelInput" type="file" accept=".txt" multiple />
+              Load YOLO Labels
+            </label>
+            <button id="defaultLabelsButton" type="button">Load Default Labels</button>
+            <button id="cameraButton" type="button">Camera Mode</button>
+          </div>
+        </div>
+
+        <div class="viewer-wrap">
+          <video id="sourceVideo" playsinline muted></video>
+          <canvas id="overlayCanvas"></canvas>
+          <div id="emptyState" class="empty-state">
+            <strong>Load a competition replay</strong>
+            <span>The score updates during playback. Pause the replay and the counter pauses too.</span>
+          </div>
+        </div>
+
+        <div class="transport">
+          <button id="playPause" type="button" disabled>Play</button>
+          <button id="resetCount" type="button" disabled>Reset</button>
+          <input id="timeline" type="range" min="0" max="1000" value="0" disabled />
+          <span id="timeReadout">00:00.0 / 00:00.0</span>
+        </div>
+      </section>
+
+      <aside class="control-panel">
+        <section class="scoreboard">
+          <span class="label">Current Count</span>
+          <strong id="countValue">0</strong>
+          <div class="score-meta">
+            <span id="confidenceValue">Lock 0%</span>
+            <span id="rateValue">0.0 loops/s</span>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <h2>Setup</h2>
+          <div class="setup-grid">
+            <button id="pivotMode" class="active" type="button">Foot Center</button>
+            <button id="line1StartMode" type="button">Line 1 Start</button>
+            <button id="line1EndMode" type="button">Line 1 End</button>
+            <button id="line2StartMode" type="button">Line 2 Start</button>
+            <button id="line2EndMode" type="button">Line 2 End</button>
+          </div>
+          <dl class="status-list">
+            <div>
+              <dt>Foot center</dt>
+              <dd id="pivotStatus">Not set</dd>
+            </div>
+            <div>
+              <dt>Line 1</dt>
+              <dd id="line1Status">Not set</dd>
+            </div>
+            <div>
+              <dt>Line 2</dt>
+              <dd id="line2Status">Not set</dd>
+            </div>
+            <div>
+              <dt>Detection</dt>
+              <dd><span id="colorSwatch" class="swatch auto"></span><span id="colorStatus">Auto motion + shape</span></dd>
+            </div>
+            <div>
+              <dt>YOLO labels</dt>
+              <dd id="labelStatus">Not loaded</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="panel-section">
+          <h2>Detection Parameters</h2>
+          <label>
+            Motion threshold
+            <input id="colorTolerance" type="range" min="10" max="90" value="32" />
+          </label>
+          <label>
+            Minimum blob area
+            <input id="minArea" type="range" min="4" max="260" value="18" />
+          </label>
+          <label>
+            Gate distance
+            <input id="countSensitivity" type="range" min="20" max="220" value="170" />
+          </label>
+          <label>
+            Cooldown frames
+            <input id="cooldownFrames" type="range" min="1" max="20" value="4" />
+          </label>
+          <label>
+            Confirm frames
+            <input id="confirmFrames" type="range" min="1" max="12" value="3" />
+          </label>
+          <label>
+            Label FPS
+            <input id="labelFps" type="number" min="1" max="240" value="30" />
+          </label>
+          <label>
+            Time limit seconds
+            <input id="timeLimit" type="number" min="5" max="180" value="60" />
+          </label>
+        </section>
+
+        <section class="panel-section">
+          <h2>Status</h2>
+          <p id="systemMessage" class="system-message">
+            Load a replay. Default gate lines are applied automatically; click the foot center, then press Reset and Play.
+          </p>
+        </section>
+      </aside>
+    </main>
+
+    <script>
+      window.DIABOLO_RESULT_ENDPOINT = "";
+    </script>
+    <script src="app.js"></script>
+  </body>
+</html>

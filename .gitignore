@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Local dependencies/cache
+.deps/
+.cache/
+
+# Training outputs
+runs/
+exports/
+
+# Datasets and large media artifacts
+datasets/
+reference_videos/
+*.zip
+*.mp4
+*.mov
+*.avi
+*.mkv
+
+# Model weights
+*.pt
+*.onnx
+*.engine
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Keep placeholder docs if added later
+!datasets/README.md
+!models/README.md
