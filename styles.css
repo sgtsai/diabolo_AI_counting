@@ -212,6 +212,18 @@ button:disabled {
   font-size: 16px;
 }
 
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.section-header button {
+  min-height: 34px;
+  padding: 0 12px;
+}
+
 .setup-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -263,6 +275,36 @@ button:disabled {
   gap: 8px;
   text-align: right;
   color: var(--ink);
+}
+
+.report-summary dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.report-timeline {
+  display: grid;
+  gap: 6px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 13px;
+}
+
+.timeline-row {
+  display: grid;
+  grid-template-columns: 72px 48px 58px 1fr;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.timeline-row strong,
+.timeline-row span {
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-row small {
+  color: var(--muted);
 }
 
 .swatch {

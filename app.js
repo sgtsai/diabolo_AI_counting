@@ -1,5 +1,6 @@
 const videoInput = document.getElementById("videoInput");
 const labelInput = document.getElementById("labelInput");
+const runInferenceButton = document.getElementById("runInferenceButton");
 const defaultLabelsButton = document.getElementById("defaultLabelsButton");
 const cameraButton = document.getElementById("cameraButton");
 const video = document.getElementById("sourceVideo");
@@ -31,6 +32,12 @@ const countValue = document.getElementById("countValue");
 const confidenceValue = document.getElementById("confidenceValue");
 const rateValue = document.getElementById("rateValue");
 const systemMessage = document.getElementById("systemMessage");
+const analyzeReport = document.getElementById("analyzeReport");
+const reportSpeedChange = document.getElementById("reportSpeedChange");
+const reportSpeedDecay = document.getElementById("reportSpeedDecay");
+const reportRightStick = document.getElementById("reportRightStick");
+const reportLeftStick = document.getElementById("reportLeftStick");
+const reportTimeline = document.getElementById("reportTimeline");
 
 const DEFAULT_GATE = {
   line1: { a: { x: 0.34, y: 0.38 }, b: { x: 0.43, y: 0.58 } },
@@ -43,6 +50,8 @@ const state = {
   pivot: null,
   line1: { a: null, b: null },
   line2: { a: null, b: null },
+  line1Direction: "below_to_above",
+  line2Direction: "above_to_below",
   running: false,
   lastAngle: null,
   accumulatedDegrees: 0,
@@ -65,13 +74,20 @@ const state = {
   lastCountFrame: null,
   yoloLabels: new Map(),
   yoloMaxFrame: 0,
+  poseLabels: new Map(),
+  poseMaxFrame: 0,
+  poseSource: "",
+  videoFileName: "",
+  videoFile: null,
   yoloFrameOffset: 1,
 };
 
 videoInput.addEventListener("change", loadVideo);
 labelInput.addEventListener("change", loadLabels);
+runInferenceButton.addEventListener("click", runPoseInference);
 defaultLabelsButton.addEventListener("click", loadDefaultLabels);
 cameraButton.addEventListener("click", toggleCamera);
+analyzeReport.addEventListener("click", updateTrainingReport);
 playPause.addEventListener("click", togglePlayback);
 resetCount.addEventListener("click", () => resetTracking(true));
 timeline.addEventListener("input", seekVideo);
@@ -105,6 +121,8 @@ function loadVideo(event) {
   if (video.src) URL.revokeObjectURL(video.src);
   video.srcObject = null;
   video.src = URL.createObjectURL(file);
+  state.videoFileName = file.name;
+  state.videoFile = file;
   state.liveMode = false;
   video.load();
   emptyState.style.display = "none";
@@ -144,10 +162,25 @@ async function loadLabels(event) {
 
 async function loadDefaultLabels() {
   try {
-    setMessage("Loading default YOLO labels from the local server...");
-    const response = await fetch("/api/default-labels");
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const payload = await response.json();
+    setMessage("Loading default pose labels from the local server...");
+    const poseResponse = await fetch("/api/default-pose-labels");
+    if (poseResponse.ok) {
+      const payload = await poseResponse.json();
+      const labels = new Map();
+      let maxFrame = 0;
+      for (const item of payload.detections || []) {
+        if (!item || typeof item.frame !== "number" || !item.points) continue;
+        labels.set(item.frame, item);
+        maxFrame = Math.max(maxFrame, item.frame);
+      }
+      applyLoadedPoseLabels(labels, maxFrame, payload.displaySource || payload.source || "");
+      return;
+    }
+
+    setMessage("Pose labels not found. Loading default YOLO box labels...");
+    const boxResponse = await fetch("/api/default-labels");
+    if (!boxResponse.ok) throw new Error(`HTTP ${boxResponse.status}`);
+    const payload = await boxResponse.json();
     const labels = new Map();
     let maxFrame = 0;
     for (const item of payload.labels || []) {
@@ -157,13 +190,54 @@ async function loadDefaultLabels() {
     }
     applyLoadedLabels(labels, maxFrame, "default");
   } catch (error) {
-    setMessage("Default labels could not load. Start server.py first, then open http://127.0.0.1:8000.");
+    setMessage("Default labels could not load. Start server.py first, then open http://127.0.0.1:8001.");
+  }
+}
+
+async function runPoseInference() {
+  if (!state.videoFile) {
+    setMessage("Load a replay first, then run pose inference.");
+    return;
+  }
+
+  runInferenceButton.disabled = true;
+  runInferenceButton.textContent = "Inferencing...";
+  setMessage("Uploading video and running pose inference on the server. CPU can be slow; keep this page open.");
+  try {
+    const formData = new FormData();
+    formData.append("video", state.videoFile, state.videoFile.name);
+    const response = await fetch("/api/analyze-video", {
+      method: "POST",
+      body: formData,
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+
+    const labels = new Map();
+    let maxFrame = 0;
+    for (const item of payload.detections || []) {
+      if (!item || typeof item.frame !== "number" || !item.points) continue;
+      labels.set(item.frame, item);
+      maxFrame = Math.max(maxFrame, item.frame);
+    }
+    applyLoadedPoseLabels(labels, maxFrame, payload.displaySource || payload.source || state.videoFileName, { silent: true });
+    const fps = payload.elapsedSeconds && payload.frames ? (payload.frames / payload.elapsedSeconds).toFixed(1) : "?";
+    setMessage(`Pose inference finished: ${labels.size} frames, ${payload.elapsedSeconds || "?"}s, about ${fps} FPS on server.`);
+  } catch (error) {
+    setMessage(`Pose inference failed: ${error.message}`);
+  } finally {
+    runInferenceButton.disabled = false;
+    runInferenceButton.textContent = "Run Pose Inference";
   }
 }
 
 function applyLoadedLabels(labels, maxFrame, source) {
+  state.poseLabels = new Map();
+  state.poseMaxFrame = 0;
   state.yoloLabels = labels;
   state.yoloMaxFrame = maxFrame;
+  state.line1Direction = "below_to_above";
+  state.line2Direction = "above_to_below";
   state.yoloFrameOffset = labels.has(0) ? 0 : 1;
   resetTracking(false);
   updateCalibrationStatus();
@@ -172,11 +246,35 @@ function applyLoadedLabels(labels, maxFrame, source) {
   setMessage(labels.size ? `Loaded ${labelSource} for ${labels.size} frames. Press Reset, then play the replay.` : "No usable YOLO boxes were found.");
 }
 
+function applyLoadedPoseLabels(labels, maxFrame, source = "", options = {}) {
+  state.yoloLabels = new Map();
+  state.yoloMaxFrame = 0;
+  state.poseLabels = labels;
+  state.poseMaxFrame = maxFrame;
+  state.poseSource = source;
+  state.line1Direction = "above_to_below";
+  state.line2Direction = "above_to_below";
+  state.yoloFrameOffset = labels.has(0) ? 0 : 1;
+  resetTracking(false);
+  updateCalibrationStatus();
+  drawOverlay();
+  updateTrainingReport();
+  if (!options.silent) {
+    setMessage(labels.size ? `Loaded pose labels for ${labels.size} frames. Lines will follow stick and leg points during replay.` : "No usable pose keypoints were found.");
+  }
+}
+
 function clearLabels() {
   state.yoloLabels = new Map();
   state.yoloMaxFrame = 0;
+  state.poseLabels = new Map();
+  state.poseMaxFrame = 0;
+  state.poseSource = "";
+  state.line1Direction = "below_to_above";
+  state.line2Direction = "above_to_below";
   state.yoloFrameOffset = 1;
   if (labelInput) labelInput.value = "";
+  updateTrainingReport();
 }
 
 function frameNumberFromName(name) {
@@ -359,7 +457,7 @@ function processFrame() {
 
   state.frameIndex += 1;
   drawVideoFrame();
-  if (state.yoloLabels.size || state.pivot) {
+  if (state.poseLabels.size || state.yoloLabels.size || state.pivot) {
     trackAndCount();
   } else {
     primeMotionBuffer();
@@ -382,20 +480,26 @@ function drawVideoFrame() {
 }
 
 function trackAndCount() {
-  const found = getYoloPointForCurrentFrame() || findBrowserMotionPoint();
+  const found = getPosePointForCurrentFrame() || getYoloPointForCurrentFrame() || findBrowserMotionPoint();
 
   state.totalFrames += 1;
   if (found) {
     state.validFrames += 1;
     state.lastCentroid = found;
     updateGateCounter(found);
-    setMessage(`${found.fromYolo ? "YOLO replay" : "Motion tracking"}. Cycle state: ${state.cycleState}.`);
+    setMessage(`${trackingSourceName(found)}. Cycle state: ${state.cycleState}.`);
   } else {
-    setMessage(state.yoloLabels.size ? "No YOLO box for this replay frame." : "No diabolo-shaped fast motion found yet. Try lowering motion threshold or setting the foot center again.");
+    setMessage(state.poseLabels.size || state.yoloLabels.size ? "No label for this replay frame." : "No diabolo-shaped fast motion found yet. Try lowering motion threshold or setting the foot center again.");
   }
 
   drawOverlay(found);
   updateScore();
+}
+
+function trackingSourceName(found) {
+  if (found.fromPose) return "Pose replay";
+  if (found.fromYolo) return "YOLO replay";
+  return "Motion tracking";
 }
 
 function findBrowserMotionPoint() {
@@ -419,6 +523,55 @@ function getYoloPointForCurrentFrame() {
     score: detection.confidence,
     fromYolo: true,
   };
+}
+
+function getPosePointForCurrentFrame() {
+  if (!state.poseLabels.size || !video.duration || !canvas.width || !canvas.height) return null;
+  const fps = Math.max(1, Number(labelFps.value || 30));
+  const frame = Math.round(video.currentTime * fps) + state.yoloFrameOffset;
+  const record = nearestPoseRecord(frame, 3);
+  if (!record || !record.points || !record.points.diabolo) return null;
+  updateGateLinesFromPose(record);
+  const point = record.points.diabolo;
+  const box = record.box || { width: 0.08, height: 0.08 };
+  return {
+    x: point.x * canvas.width,
+    y: point.y * canvas.height,
+    width: Math.max(16, (box.width || 0.08) * canvas.width),
+    height: Math.max(16, (box.height || 0.08) * canvas.height),
+    area: Math.max(1, (box.width || 0.08) * (box.height || 0.08) * canvas.width * canvas.height),
+    score: record.confidence || point.confidence || 1,
+    keypoints: record.points,
+    fromPose: true,
+  };
+}
+
+function nearestPoseRecord(frame, radius) {
+  if (state.poseLabels.has(frame)) return state.poseLabels.get(frame);
+  for (let delta = 1; delta <= radius; delta += 1) {
+    if (state.poseLabels.has(frame - delta)) return state.poseLabels.get(frame - delta);
+    if (state.poseLabels.has(frame + delta)) return state.poseLabels.get(frame + delta);
+  }
+  return null;
+}
+
+function updateGateLinesFromPose(record) {
+  const points = record.points || {};
+  const leftStick = normalizedPosePoint(points.left_stick);
+  const rightStick = normalizedPosePoint(points.right_stick);
+  const leftLeg = normalizedPosePoint(points.left_side_leg);
+  const rightLeg = normalizedPosePoint(points.right_side_leg);
+  if (leftStick && leftLeg) {
+    state.line1 = { a: leftStick, b: leftLeg };
+  }
+  if (rightStick && rightLeg) {
+    state.line2 = { a: rightStick, b: rightLeg };
+  }
+}
+
+function normalizedPosePoint(point) {
+  if (!point) return null;
+  return { x: point.x * canvas.width, y: point.y * canvas.height };
 }
 
 function nearestLabelDetection(frame, radius) {
@@ -578,10 +731,10 @@ function updateGateCounter(point) {
     return;
   }
 
-  if (state.cycleState === "WAIT_LINE1" && crossedLine(state.previousPoint, point, state.line1.a, state.line1.b, "below_to_above")) {
+  if (state.cycleState === "WAIT_LINE1" && crossedLine(state.previousPoint, point, state.line1.a, state.line1.b, state.line1Direction)) {
     state.pendingLine1Frame = state.frameIndex;
     state.cycleState = "WAIT_LINE2";
-  } else if (state.cycleState === "WAIT_LINE2" && crossedLine(state.previousPoint, point, state.line2.a, state.line2.b, "above_to_below")) {
+  } else if (state.cycleState === "WAIT_LINE2" && crossedLine(state.previousPoint, point, state.line2.a, state.line2.b, state.line2Direction)) {
     state.pendingLine2Frame = state.frameIndex;
     state.validationFrames = [];
     state.cycleState = "VALIDATE";
@@ -667,6 +820,9 @@ function drawOverlay(found = state.lastCentroid) {
       ctx.lineTo(found.x, found.y);
       ctx.stroke();
     }
+    if (found.keypoints) {
+      drawPoseKeypoints(found.keypoints);
+    }
   }
 
   ctx.fillStyle = "rgba(16, 35, 31, 0.78)";
@@ -679,6 +835,26 @@ function drawOverlay(found = state.lastCentroid) {
     ctx.fillText("+1", 148, 44);
   }
   ctx.restore();
+}
+
+function drawPoseKeypoints(points) {
+  const styles = {
+    diabolo: "#ffd166",
+    right_stick: "#6ee7ff",
+    left_stick: "#9cff6e",
+    left_side_leg: "#c084fc",
+    right_side_leg: "#fca5a5",
+  };
+  for (const [name, point] of Object.entries(points)) {
+    if (!point) continue;
+    const x = point.x * canvas.width;
+    const y = point.y * canvas.height;
+    ctx.fillStyle = styles[name] || "#ffffff";
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillText(name.replaceAll("_", " "), x + 7, y - 7);
+  }
 }
 
 function drawGateLine(line, color, label) {
@@ -720,7 +896,12 @@ function updateCalibrationStatus() {
   pivotStatus.textContent = state.pivot ? `${Math.round(state.pivot.x)}, ${Math.round(state.pivot.y)}` : "Not set";
   line1Status.textContent = state.line1.a && state.line1.b ? `${formatPoint(state.line1.a)} -> ${formatPoint(state.line1.b)}` : "Not set";
   line2Status.textContent = state.line2.a && state.line2.b ? `${formatPoint(state.line2.a)} -> ${formatPoint(state.line2.b)}` : "Not set";
-  labelStatus.textContent = state.yoloLabels.size ? `${state.yoloLabels.size} frames, max ${state.yoloMaxFrame}` : "Not loaded";
+  if (state.poseLabels.size) {
+    const source = poseSourceName();
+    labelStatus.textContent = `Pose ${state.poseLabels.size} frames${source ? ` (${source})` : ""}`;
+  } else {
+    labelStatus.textContent = state.yoloLabels.size ? `${state.yoloLabels.size} frames, max ${state.yoloMaxFrame}` : "Not loaded";
+  }
   colorStatus.textContent = "Auto motion + shape";
 }
 
@@ -735,6 +916,215 @@ function updateScore() {
   const elapsed = state.startTime === null ? 0 : Math.max(0, video.currentTime - state.startTime);
   const rate = elapsed > 0 ? state.count / elapsed : 0;
   rateValue.textContent = `${rate.toFixed(1)} loops/s`;
+}
+
+function updateTrainingReport() {
+  if (!state.poseLabels.size) {
+    reportSpeedChange.textContent = "--";
+    reportSpeedDecay.textContent = "--";
+    reportRightStick.textContent = "--";
+    reportLeftStick.textContent = "--";
+    reportTimeline.innerHTML = `<small>Load pose labels first.</small>`;
+    return;
+  }
+
+  if (!poseMatchesLoadedVideo()) {
+    reportSpeedChange.textContent = "--";
+    reportSpeedDecay.textContent = "--";
+    reportRightStick.textContent = "--";
+    reportLeftStick.textContent = "--";
+    reportTimeline.innerHTML = `<small>Pose labels do not match this replay. Run pose prediction for the new video first.</small>`;
+    setMessage(`Loaded pose labels are for ${poseSourceName() || "another video"}. Run tools\\predict_pose.py for ${state.videoFileName || "this replay"}.`);
+    return;
+  }
+
+  const records = Array.from(state.poseLabels.values()).sort((a, b) => a.frame - b.frame);
+  const fps = Math.max(1, Number(labelFps.value || 30));
+  const duration = video.duration || (records.at(-1).frame / fps);
+  const events = countPoseEvents(records, fps);
+  const timelineRows = buildTrainingTimeline(records, events, fps, duration, 5);
+  const summary = summarizeTraining(records, events, fps, duration, timelineRows);
+
+  reportSpeedChange.textContent = `${formatSigned(summary.speedChangePct)}%`;
+  reportSpeedDecay.textContent = `${summary.speedDecayPct.toFixed(1)}%`;
+  reportRightStick.textContent = `${summary.rightTrend} (${formatSigned(summary.rightSlope, 4)} y/s)`;
+  reportLeftStick.textContent = `${summary.leftTrend} (${formatSigned(summary.leftSlope, 4)} y/s)`;
+  reportTimeline.innerHTML = timelineRows.map(renderTimelineRow).join("");
+  setMessage(`Training report updated. Count ${events.length}, average ${summary.averageSpeed.toFixed(2)} loops/s.`);
+}
+
+function poseMatchesLoadedVideo() {
+  if (!state.videoFileName || !state.poseSource) return true;
+  return poseSourceName().toLowerCase() === state.videoFileName.toLowerCase();
+}
+
+function poseSourceName() {
+  if (!state.poseSource) return "";
+  return state.poseSource.replaceAll("\\", "/").split("/").pop();
+}
+
+function countPoseEvents(records, fps) {
+  let reportState = "WAIT_LINE1";
+  let previous = null;
+  let pendingLine1 = null;
+  let pendingLine2 = null;
+  let cooldownUntil = -1;
+  let validation = [];
+  const events = [];
+
+  for (const record of records) {
+    const frame = record.frame;
+    const diabolo = normalizedPoint(record.points.diabolo);
+    const line1a = normalizedPoint(record.points.left_stick);
+    const line1b = normalizedPoint(record.points.left_side_leg);
+    const line2a = normalizedPoint(record.points.right_stick);
+    const line2b = normalizedPoint(record.points.right_side_leg);
+
+    if (frame <= cooldownUntil) {
+      previous = diabolo;
+      continue;
+    }
+
+    if (reportState === "VALIDATE") {
+      validation.push(diabolo);
+      const fallen = validation.some((candidate) => candidate.y >= 0.92);
+      if (fallen) {
+        reportState = "WAIT_LINE1";
+        validation = [];
+      } else if (validation.length >= Number(confirmFrames.value || 3)) {
+        events.push({
+          count: events.length + 1,
+          leftFrame: pendingLine1 || frame,
+          rightFrame: pendingLine2 || frame,
+          frame,
+          time: frame / fps,
+        });
+        cooldownUntil = frame + Number(cooldownFrames.value || 4);
+        reportState = "WAIT_LINE1";
+        validation = [];
+      }
+      previous = diabolo;
+      continue;
+    }
+
+    if (!previous) {
+      previous = diabolo;
+      continue;
+    }
+
+    if (reportState === "WAIT_LINE1" && crossedNormalized(previous, diabolo, line1a, line1b, "above_to_below")) {
+      pendingLine1 = frame;
+      reportState = "WAIT_LINE2";
+    } else if (reportState === "WAIT_LINE2" && crossedNormalized(previous, diabolo, line2a, line2b, "above_to_below")) {
+      pendingLine2 = frame;
+      validation = [];
+      reportState = "VALIDATE";
+    }
+    previous = diabolo;
+  }
+  return events;
+}
+
+function crossedNormalized(previous, current, a, b, direction) {
+  const movement = Math.hypot(current.x - previous.x, current.y - previous.y);
+  if (movement < 0.006) return false;
+  if (distanceToSegment(current, a, b) > Number(countSensitivity.value) / Math.max(canvas.width || 618, canvas.height || 600)) return false;
+  const prevSide = sideOfLine(previous, a, b);
+  const currSide = sideOfLine(current, a, b);
+  if (direction === "above_to_below") return prevSide < 0 && currSide > 0;
+  return prevSide > 0 && currSide < 0;
+}
+
+function buildTrainingTimeline(records, events, fps, duration, windowSeconds) {
+  const rows = [];
+  let baselineRightY = null;
+  let baselineLeftY = null;
+  for (let start = 0; start < duration; start += windowSeconds) {
+    const end = Math.min(duration, start + windowSeconds);
+    const windowRecords = records.filter((record) => {
+      const time = record.frame / fps;
+      return time >= start && time < end;
+    });
+    const windowEvents = events.filter((event) => event.time >= start && event.time < end);
+    const rightY = windowRecords.map((record) => record.points.right_stick.y);
+    const leftY = windowRecords.map((record) => record.points.left_stick.y);
+    const rightAvg = average(rightY);
+    const leftAvg = average(leftY);
+    if (baselineRightY === null) baselineRightY = rightAvg;
+    if (baselineLeftY === null) baselineLeftY = leftAvg;
+    rows.push({
+      start,
+      end,
+      count: windowEvents.length,
+      loopsPerSecond: windowEvents.length / Math.max(0.001, end - start),
+      rightY: rightAvg,
+      leftY: leftAvg,
+      rightChange: rightAvg - baselineRightY,
+      leftChange: leftAvg - baselineLeftY,
+    });
+  }
+  return rows;
+}
+
+function summarizeTraining(records, events, fps, duration, rows) {
+  const middle = Math.max(1, Math.floor(rows.length / 2));
+  const firstSpeed = average(rows.slice(0, middle).map((row) => row.loopsPerSecond));
+  const secondSpeed = average(rows.slice(middle).map((row) => row.loopsPerSecond));
+  const speedChangePct = firstSpeed ? ((secondSpeed - firstSpeed) / firstSpeed) * 100 : 0;
+  const rightSamples = records.map((record) => [record.frame / fps, record.points.right_stick.y]);
+  const leftSamples = records.map((record) => [record.frame / fps, record.points.left_stick.y]);
+  const rightSlope = linearSlope(rightSamples);
+  const leftSlope = linearSlope(leftSamples);
+  return {
+    averageSpeed: events.length / Math.max(0.001, duration),
+    speedChangePct,
+    speedDecayPct: Math.max(0, -speedChangePct),
+    rightSlope,
+    leftSlope,
+    rightTrend: trendText(rightSlope),
+    leftTrend: trendText(leftSlope),
+  };
+}
+
+function renderTimelineRow(row) {
+  const rightText = `R ${row.rightY.toFixed(3)} (${formatSigned(row.rightChange, 3)})`;
+  const leftText = `L ${row.leftY.toFixed(3)} (${formatSigned(row.leftChange, 3)})`;
+  return `
+    <div class="timeline-row">
+      <strong>${row.start.toFixed(0)}-${row.end.toFixed(0)}s</strong>
+      <span>${row.count}</span>
+      <span>${row.loopsPerSecond.toFixed(2)}/s</span>
+      <small>${rightText}<br />${leftText}</small>
+    </div>
+  `;
+}
+
+function normalizedPoint(point) {
+  return { x: point.x, y: point.y };
+}
+
+function average(values) {
+  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+}
+
+function linearSlope(samples) {
+  if (samples.length < 2) return 0;
+  const avgX = average(samples.map((sample) => sample[0]));
+  const avgY = average(samples.map((sample) => sample[1]));
+  const denom = samples.reduce((sum, sample) => sum + (sample[0] - avgX) ** 2, 0);
+  if (!denom) return 0;
+  return samples.reduce((sum, sample) => sum + (sample[0] - avgX) * (sample[1] - avgY), 0) / denom;
+}
+
+function trendText(slope) {
+  if (slope > 0.003) return "lower";
+  if (slope < -0.003) return "higher";
+  return "stable";
+}
+
+function formatSigned(value, digits = 1) {
+  const fixed = value.toFixed(digits);
+  return value > 0 ? `+${fixed}` : fixed;
 }
 
 async function sendResult(reason) {

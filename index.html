@@ -23,6 +23,7 @@
               <input id="labelInput" type="file" accept=".txt" multiple />
               Load YOLO Labels
             </label>
+            <button id="runInferenceButton" type="button">Run Pose Inference</button>
             <button id="defaultLabelsButton" type="button">Load Default Labels</button>
             <button id="cameraButton" type="button">Camera Mode</button>
           </div>
@@ -118,6 +119,32 @@
             Time limit seconds
             <input id="timeLimit" type="number" min="5" max="180" value="60" />
           </label>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header">
+            <h2>Training Report</h2>
+            <button id="analyzeReport" type="button">Analyze</button>
+          </div>
+          <dl class="status-list report-summary">
+            <div>
+              <dt>Speed change</dt>
+              <dd id="reportSpeedChange">--</dd>
+            </div>
+            <div>
+              <dt>Speed decay</dt>
+              <dd id="reportSpeedDecay">--</dd>
+            </div>
+            <div>
+              <dt>Right stick</dt>
+              <dd id="reportRightStick">--</dd>
+            </div>
+            <div>
+              <dt>Left stick</dt>
+              <dd id="reportLeftStick">--</dd>
+            </div>
+          </dl>
+          <div id="reportTimeline" class="report-timeline"></div>
         </section>
 
         <section class="panel-section">
