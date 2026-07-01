@@ -32,6 +32,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--video", default="train_video_15s.mp4", help="Video used for the labeled frames.")
     parser.add_argument("--output", default="datasets/diabolo_points_pose", help="Output YOLO pose dataset directory.")
     parser.add_argument("--left-switch-frame", type=int, default=341, help="Frame where the valid left_stick changes to the moving point.")
+    parser.add_argument("--frame-start", type=int, default=None, help="First CVAT image id/frame to include.")
+    parser.add_argument("--frame-end", type=int, default=None, help="Last CVAT image id/frame to include.")
+    parser.add_argument("--prefix", default="", help="Prefix for exported image/label filenames.")
+    parser.add_argument("--append", action="store_true", help="Append to an existing dataset instead of clearing output.")
     parser.add_argument("--val-ratio", type=float, default=0.15, help="Validation split ratio.")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--padding", type=float, default=0.06, help="BBox padding as a fraction of max image side.")
@@ -49,7 +53,7 @@ def parse_point(raw: str) -> Point:
     return Point(float(x), float(y))
 
 
-def load_points(root: ET.Element, left_switch_frame: int) -> tuple[dict[int, dict[str, Point]], int, int]:
+def load_points(root: ET.Element, left_switch_frame: int, frame_start: int | None, frame_end: int | None) -> tuple[dict[int, dict[str, Point]], int, int]:
     original = root.find("./meta/original_size")
     if original is None:
         raise ValueError("Missing original_size in CVAT XML.")
@@ -63,6 +67,10 @@ def load_points(root: ET.Element, left_switch_frame: int) -> tuple[dict[int, dic
 
     for image in root.findall("image"):
         frame = int(image.attrib["id"])
+        if frame_start is not None and frame < frame_start:
+            continue
+        if frame_end is not None and frame > frame_end:
+            continue
         label_points: dict[str, list[Point]] = {name: [] for name in KEYPOINTS}
         for point_node in image.findall("points"):
             label = point_node.attrib.get("label", "")
@@ -99,8 +107,8 @@ def distance(a: Point, b: Point) -> float:
     return ((a.x - b.x) ** 2 + (a.y - b.y) ** 2) ** 0.5
 
 
-def reset_output(output: Path) -> None:
-    if output.exists():
+def prepare_output(output: Path, append: bool) -> None:
+    if output.exists() and not append:
         shutil.rmtree(output)
     for split in ("train", "val"):
         (output / "images" / split).mkdir(parents=True, exist_ok=True)
@@ -167,7 +175,7 @@ def export_dataset(video_path: Path, output: Path, frames: dict[int, dict[str, P
         if not ok:
             continue
         split = "val" if frame_id in val_frames else "train"
-        stem = f"frame_{frame_id:06d}"
+        stem = f"{args.prefix}frame_{frame_id:06d}"
         image_path = output / "images" / split / f"{stem}.jpg"
         label_path = output / "labels" / split / f"{stem}.txt"
         cv2.imwrite(str(image_path), image)
@@ -188,8 +196,8 @@ def main() -> None:
     output = Path(args.output)
 
     root = read_cvat_xml(zip_path)
-    frames, width, height = load_points(root, args.left_switch_frame)
-    reset_output(output)
+    frames, width, height = load_points(root, args.left_switch_frame, args.frame_start, args.frame_end)
+    prepare_output(output, args.append)
     export_dataset(video_path, output, frames, width, height, args)
 
 

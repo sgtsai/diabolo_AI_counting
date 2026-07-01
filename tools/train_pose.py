@@ -13,7 +13,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--data",
         type=Path,
-        default=ROOT / "datasets" / "diabolo_points_pose" / "data.yaml",
+        default=ROOT / "datasets" / "diabolo_points_pose_v2" / "data.yaml",
         help="Path to YOLO pose data.yaml.",
     )
     parser.add_argument("--model", default="yolo11n-pose.pt", help="Pose model, e.g. yolo11n-pose.pt or yolo11s-pose.pt.")
