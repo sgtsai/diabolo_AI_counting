@@ -16,7 +16,7 @@ def parse_args() -> argparse.Namespace:
         default=ROOT / "datasets" / "diabolo_combined_yolo" / "data.yaml",
         help="Path to YOLO data.yaml.",
     )
-    parser.add_argument("--model", default="yolo11n.pt", help="YOLO pretrained model, e.g. yolo11n.pt or yolo11s.pt.")
+    parser.add_argument("--model", default=str(ROOT / "models" / "pretrained" / "yolo11n.pt"), help="YOLO pretrained model, e.g. yolo11n.pt or yolo11s.pt.")
     parser.add_argument("--epochs", type=int, default=80)
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--batch", default="-1", help="Batch size. Use -1 for Ultralytics auto batch.")

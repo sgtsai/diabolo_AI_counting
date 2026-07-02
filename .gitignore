@@ -16,6 +16,8 @@ exports/
 # Datasets and large media artifacts
 datasets/
 reference_videos/
+label_exports/
+uploads/
 *.zip
 *.mp4
 *.mov

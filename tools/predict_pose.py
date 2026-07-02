@@ -21,7 +21,7 @@ KEYPOINTS = [
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run YOLO pose prediction and export frame keypoints for the UI.")
     parser.add_argument("--model", type=Path, default=ROOT / "models" / "diabolo_points_pose_best.pt")
-    parser.add_argument("--source", type=Path, default=ROOT / "train_video_15s.mp4")
+    parser.add_argument("--source", type=Path, default=ROOT / "reference_videos" / "train_video_15s.mp4")
     parser.add_argument("--output", type=Path, default=ROOT / "runs" / "pose_predict" / "diabolo_pose_labels.json")
     parser.add_argument("--conf", type=float, default=0.10)
     parser.add_argument("--device", default="cpu", help="Use cpu, 0 for GPU, or omit/auto in Colab.")

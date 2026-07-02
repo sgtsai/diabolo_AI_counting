@@ -48,7 +48,7 @@ Basic flow:
 
 1. Load a replay video.
 2. Click `Foot Center`, then click the foot/loop center.
-3. Use the default gate lines first. They are initialized from the values that produced 19 counts on `train_video_15s.mp4`.
+3. Use the default gate lines first. They are initialized from the values that produced 19 counts on `reference_videos/train_video_15s.mp4`.
 4. If needed, click `Line 1 Start` / `Line 1 End` and `Line 2 Start` / `Line 2 End` to fine-tune the gate.
 5. Press `Reset` at the attempt start.
 6. Press `Play`.
@@ -334,7 +334,7 @@ Equivalent explicit command:
 ```powershell
 python tools\train_yolo.py `
   --data datasets\diabolo_combined_yolo\data.yaml `
-  --model yolo11n.pt `
+  --model models\pretrained\yolo11n.pt `
   --epochs 80 `
   --imgsz 640 `
   --name diabolo_yolo11n
@@ -454,7 +454,7 @@ python tools\count_cycles_from_predictions.py `
 Run prediction first:
 
 ```powershell
-python tools\predict_yolo.py --source train_video_15s.mp4 --device cpu --conf 0.10 --iou 0.25 --max-det 1 --save-txt --save-conf
+python tools\predict_yolo.py --source reference_videos\train_video_15s.mp4 --device cpu --conf 0.10 --iou 0.25 --max-det 1 --save-txt --save-conf
 ```
 
 Older point-based mode is also supported. Points are normalized `0..1` coordinates:
@@ -597,13 +597,13 @@ python tools\predict_yolo.py --device cpu
 Run prediction on a video:
 
 ```powershell
-python tools\predict_yolo.py --source train_video_15s.mp4 --device cpu
+python tools\predict_yolo.py --source reference_videos\train_video_15s.mp4 --device cpu
 ```
 
 Save YOLO-format prediction text files with confidence scores:
 
 ```powershell
-python tools\predict_yolo.py --source train_video_15s.mp4 --device cpu --save-txt --save-conf
+python tools\predict_yolo.py --source reference_videos\train_video_15s.mp4 --device cpu --save-txt --save-conf
 ```
 
 For this game there is only one active diabolo, so prediction defaults to:
@@ -616,7 +616,7 @@ iou = 0.45
 If you see duplicate overlapping boxes, use a lower IoU threshold:
 
 ```powershell
-python tools\predict_yolo.py --source train_video_15s.mp4 --device cpu --iou 0.25 --max-det 1
+python tools\predict_yolo.py --source reference_videos\train_video_15s.mp4 --device cpu --iou 0.25 --max-det 1
 ```
 
 Prediction outputs are saved under:

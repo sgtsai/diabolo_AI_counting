@@ -13,7 +13,7 @@ import numpy as np
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Color/motion assisted point auto-labeling for diabolo videos.")
-    parser.add_argument("--video", type=Path, default=Path("test_auto_label.mp4"))
+    parser.add_argument("--video", type=Path, default=Path("reference_videos/test_auto_label.mp4"))
     parser.add_argument("--out", type=Path, default=Path("runs/auto_label_test/diabolo_auto"))
     parser.add_argument("--frame-start", type=int, default=1)
     parser.add_argument("--frame-end", type=int, default=None)

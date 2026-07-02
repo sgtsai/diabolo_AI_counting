@@ -25,8 +25,8 @@ COCO_KPTS = {
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Test automatic diabolo + knee-center detection on a video.")
-    parser.add_argument("--video", type=Path, default=Path("test_auto_label.mp4"))
-    parser.add_argument("--model", default="yolo11n-pose.pt")
+    parser.add_argument("--video", type=Path, default=Path("reference_videos/test_auto_label.mp4"))
+    parser.add_argument("--model", default="models/pretrained/yolo11n-pose.pt")
     parser.add_argument("--out", type=Path, default=Path("runs/auto_label_test/knee_diabolo_auto"))
     parser.add_argument("--conf", type=float, default=0.25)
     parser.add_argument("--device", default="cpu")

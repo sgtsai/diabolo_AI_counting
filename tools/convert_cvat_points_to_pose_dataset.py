@@ -28,8 +28,8 @@ class Point:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Convert CVAT point labels to a YOLO pose dataset.")
-    parser.add_argument("--zip", default="point_version_cvat.zip", help="CVAT XML zip.")
-    parser.add_argument("--video", default="train_video_15s.mp4", help="Video used for the labeled frames.")
+    parser.add_argument("--zip", default="label_exports/point_version_cvat.zip", help="CVAT XML zip.")
+    parser.add_argument("--video", default="reference_videos/train_video_15s.mp4", help="Video used for the labeled frames.")
     parser.add_argument("--output", default="datasets/diabolo_points_pose", help="Output YOLO pose dataset directory.")
     parser.add_argument("--left-switch-frame", type=int, default=341, help="Frame where the valid left_stick changes to the moving point.")
     parser.add_argument("--frame-start", type=int, default=None, help="First CVAT image id/frame to include.")
